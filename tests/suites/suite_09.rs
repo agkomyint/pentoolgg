@@ -3,9 +3,6 @@
 // (and keep autotests disabled in Cargo.toml) instead of adding a new
 // top-level tests/*.rs binary. Generated grouping: see git history.
 
-#[path = "../ai.rs"]
-mod ai;
-
 #[path = "../instance_flags.rs"]
 mod instance_flags;
 

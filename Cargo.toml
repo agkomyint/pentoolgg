@@ -19,7 +19,7 @@ exclude = ["fuzz"]
 
 [workspace.package]
 # Single source of truth: `env!("CARGO_PKG_VERSION")` in the core must equal the binary.
-version = "0.28.0"
+version = "0.29.0"
 
 [features]
 default = []
@@ -41,14 +41,9 @@ semver = { version = "1", features = ["serde"] }
 
 # Host-only dependencies: the browser (wasm32) build has no sockets, files or OS RNG.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = { version = "0.7", features = ["json"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
-futures-util = { version = "0.3", default-features = false }
 directories = "6"
 walkdir = "2"
-reqwest = { version = "0.11", default-features = false, features = ["blocking", "rustls-tls"] }
 # Pinned transitive versions (MSRV); the lockfile is shared with pentool-core.
-url = "=2.4.1"
 encoding_rs = "=0.8.35"
 rand_core = { version = "0.6", features = ["getrandom"] }
 wasmi = { version = "2", default-features = false, features = ["std", "validate", "stable", "deterministic", "portable-dispatch"] }
@@ -123,26 +118,6 @@ name = "suite_12"
 path = "tests/suites/suite_12.rs"
 
 [[test]]
-name = "collab_converge"
-path = "tests/collab_converge.rs"
-
-[[test]]
-name = "collab_sync"
-path = "tests/collab_sync.rs"
-
-[[test]]
-name = "collab_stats"
-path = "tests/collab_stats.rs"
-
-[[test]]
-name = "collab_evidence"
-path = "tests/collab_evidence.rs"
-
-[[test]]
-name = "collab_presence"
-path = "tests/collab_presence.rs"
-
-[[test]]
 name = "v017_interchange"
 path = "tests/v017_interchange.rs"
 
@@ -151,16 +126,8 @@ name = "v017_psd_export"
 path = "tests/v017_psd_export.rs"
 
 [[test]]
-name = "live_document"
-path = "tests/live_document.rs"
-
-[[test]]
 name = "report"
 path = "tests/report.rs"
-
-[[test]]
-name = "photo_import_studio"
-path = "tests/photo_import_studio.rs"
 
 [[test]]
 name = "agent_preview"

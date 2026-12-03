@@ -24,9 +24,6 @@ mod v0120_lut;
 #[path = "../v0120_preflight.rs"]
 mod v0120_preflight;
 
-#[path = "../v0120_print_ui.rs"]
-mod v0120_print_ui;
-
 #[path = "../v0120_trap.rs"]
 mod v0120_trap;
 
@@ -66,8 +63,3 @@ mod v017_psd_export;
 mod v018_extension;
 #[path = "../v019_design.rs"]
 mod v019_design;
-#[path = "../v019_design_ui.rs"]
-mod v019_design_ui;
-
-#[path = "../v025_ai_studio.rs"]
-mod v025_ai_studio;

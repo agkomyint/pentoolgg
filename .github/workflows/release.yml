@@ -73,9 +73,6 @@ jobs:
       - name: Smoke test CLI rendering
         shell: bash
         run: $BIN export examples/eye.pen smoke.png
-      - name: Smoke test Studio AI with a local mock provider
-        shell: bash
-        run: python3 scripts/ai-studio-smoke.py "$BIN" || python scripts/ai-studio-smoke.py "$BIN"
       - name: Smoke test spot-only composite previews
         shell: bash
         run: python3 scripts/spot-composite-smoke.py "$BIN" || python scripts/spot-composite-smoke.py "$BIN"

@@ -48,5 +48,4 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync",
 walkdir = "2"
 directories = "6"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
-reqwest = { version = "0.11", default-features = false, features = ["blocking", "rustls-tls"] }
 rand_core = { version = "0.6", features = ["getrandom"] }

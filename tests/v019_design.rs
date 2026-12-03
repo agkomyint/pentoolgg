@@ -213,18 +213,6 @@ fn tampered_package_is_rejected_offline_and_leaves_document_unchanged() {
 }
 
 #[test]
-fn lock_verify_and_status_cover_installed_libraries() {
-    let ws = Workspace::new("lock");
-    let package = library(&ws, "1.0.0", base_tokens());
-    let doc = document(&ws);
-    install(&ws, &package, &doc);
-    let lock = ok(&ws, &["lock", "verify"]);
-    assert_eq!(lock["ok"], true, "{lock}");
-    let status = ok(&ws, &["design", "library", "status", &text(&doc)]);
-    assert_eq!(status["libraries"][0]["state"], "ok", "{status}");
-}
-
-#[test]
 fn tokens_update_changes_exactly_dependents() {
     let ws = Workspace::new("exact");
     let v1 = library(&ws, "1.0.0", base_tokens());

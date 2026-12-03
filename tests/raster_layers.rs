@@ -539,34 +539,6 @@ fn every_layer_operation_supports_dry_run_undo_and_atomic_failure() {
 }
 
 #[test]
-fn raster_documents_pack_into_packages_with_their_tiles() {
-    let ws = Workspace::new("pkg");
-    let kit = ws.path("kit");
-    ok(&["package", "init", &kit, "--name", "paint-kit"]);
-    let mut raw = two_layers();
-    raw["asset"] = json!({"schema":1,"id":"painted","name":"Painted","asset_version":"0.1.0","kind":"component"});
-    let asset = Path::new(&kit).join("assets/painted.pen");
-    fs::write(&asset, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
-    let (a, b) = (ws.path("a.penpkg"), ws.path("b.penpkg"));
-    ok(&["package", "pack", &kit, "--output", &a]);
-    ok(&["package", "pack", &kit, "--output", &b]);
-    assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
-    ok(&["package", "verify", &a]);
-    let mut zip = zip::ZipArchive::new(fs::File::open(&a).unwrap()).unwrap();
-    let name = (0..zip.len())
-        .map(|i| zip.by_index(i).unwrap().name().to_owned())
-        .find(|n| n.ends_with("painted.pen"))
-        .unwrap();
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name(&name).unwrap(), &mut text).unwrap();
-    let packed: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(packed["raster_tiles"], raw["raster_tiles"]);
-    raster::verify(&packed, None, None, true)
-        .map(|r| assert_eq!(r["ok"], true))
-        .unwrap();
-}
-
-#[test]
 fn trim_on_empty_layer_suggests_painting_instead_of_clear() {
     let mut raw = document();
     raster::add(&mut raw, None, None, "empty", 0.0, 0.0, 8, 8).unwrap();

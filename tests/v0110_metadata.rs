@@ -555,33 +555,4 @@ fn privacy_report_and_package_pack_flag_private_sources() {
     );
     assert_eq!(flagged["storage"], "embedded");
     assert_eq!(report["unreadable"], json!([]));
-
-    let kit = work.0.join("kit");
-    work.ok(&[
-        "package",
-        "init",
-        kit.to_str().unwrap(),
-        "--name",
-        "photo-kit",
-    ]);
-    let mut raw = work.doc();
-    raw["asset"] = json!({"schema": 1, "id": "photos", "name": "Photos", "asset_version": "0.1.0", "kind": "component"});
-    std::fs::write(
-        kit.join("assets/photos.pen"),
-        serde_json::to_vec_pretty(&raw).unwrap(),
-    )
-    .unwrap();
-    let (ok, packed, error) = work.run(&[
-        "package",
-        "pack",
-        kit.to_str().unwrap(),
-        "--output",
-        "kit.penpkg",
-    ]);
-    assert!(ok, "{error}");
-    let warnings = packed["privacy"].as_array().unwrap();
-    assert_eq!(warnings.len(), 1);
-    let warning = warnings[0].as_str().unwrap();
-    assert!(warning.contains("assets/photos.pen") && warning.contains("gps, identity, serials"));
-    assert!(error.contains("warning:") && error.contains("privacy-report"));
 }

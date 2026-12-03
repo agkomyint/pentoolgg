@@ -5,9 +5,9 @@ macro_rules! println {
 }
 
 use pentool::{
-    agent, ai, asset, benchmark, comments, composite, diff, document, editing, extension, fonts,
-    geometry, history, image, import, instance, json, layout, library, package, page, pdf, raster,
-    render, replace, scene, server, style, text, transaction,
+    agent, asset, benchmark, comments, composite, diff, document, editing, extension, fonts,
+    geometry, history, image, import, instance, json, layout, library, page, pdf, raster, render,
+    replace, scene, style, text, transaction,
 };
 
 use anyhow::{bail, Context, Result};
@@ -36,18 +36,6 @@ struct Cli {
     /// exit with status 2; without --json they exit with status 1.
     #[arg(long, global = true)]
     json: bool,
-    /// Actor kind recorded in the collaboration log: human (default) or agent.
-    #[arg(long, global = true, value_name = "KIND")]
-    actor_kind: Option<String>,
-    /// Stable actor handle recorded in the collaboration log (required for agents).
-    #[arg(long, global = true, value_name = "ID")]
-    actor_id: Option<String>,
-    /// Display name recorded in the collaboration log.
-    #[arg(long, global = true, value_name = "NAME")]
-    actor_name: Option<String>,
-    /// Human the agent acts for (required for agents); recorded in the collaboration log.
-    #[arg(long, global = true, value_name = "HUMAN")]
-    directed_by: Option<String>,
     /// After a mutating command (or its dry run), render the changed page and
     /// add a "preview" object to the JSON result. PENTOOL_PREVIEW=1 sets it.
     #[arg(long, global = true)]
@@ -80,132 +68,6 @@ struct Cli {
     no_cache: bool,
     #[command(subcommand)]
     command: Option<Command>,
-}
-
-#[derive(Subcommand)]
-enum CollabAction {
-    /// Start recording operations for a v4 document (writes only under .pentool/collab).
-    Init { input: PathBuf },
-    /// List recorded operations, paginated.
-    Log {
-        input: PathBuf,
-        #[arg(long, default_value_t = 0)]
-        offset: usize,
-        #[arg(long, default_value_t = 50)]
-        limit: usize,
-        /// Only operations by this actor id.
-        #[arg(long)]
-        actor: Option<String>,
-    },
-    /// Rebuild the document from the log and report conflicts; never modifies DOC.
-    Replay {
-        input: PathBuf,
-        /// Write the replayed document to this file.
-        #[arg(long)]
-        out: Option<PathBuf>,
-    },
-    /// Verify the hash chain, operation validity and replay.
-    Verify { input: PathBuf },
-    /// Remove the embedded attribution (the `collab` block) from DOC, as one history entry.
-    Strip { input: PathBuf },
-    /// Issue, list and revoke access tokens (owner only; secrets are shown once).
-    Token {
-        #[command(subcommand)]
-        action: CollabTokenAction,
-    },
-    /// Register, list and remove sync peers.
-    Peer {
-        #[command(subcommand)]
-        action: CollabPeerAction,
-    },
-    /// Pull and push missing operations with a registered peer (idempotent, resumable).
-    Sync {
-        input: PathBuf,
-        /// Registered peer name or URL.
-        #[arg(long)]
-        peer: String,
-        /// Access token; defaults to the PENTOOL_COLLAB_TOKEN environment variable.
-        #[arg(long)]
-        token: Option<String>,
-        /// Allow plain HTTP to a non-loopback peer on a trusted network.
-        #[arg(long)]
-        allow_insecure_lan: bool,
-    },
-    /// List who is connected to a peer right now (best-effort, in-memory presence).
-    Presence {
-        input: PathBuf,
-        /// Registered peer name or URL.
-        #[arg(long)]
-        peer: String,
-        /// Access token; defaults to the PENTOOL_COLLAB_TOKEN environment variable.
-        #[arg(long)]
-        token: Option<String>,
-        /// Allow plain HTTP to a non-loopback peer on a trusted network.
-        #[arg(long)]
-        allow_insecure_lan: bool,
-        /// Print the full JSON snapshot instead of a table.
-        #[arg(long)]
-        json: bool,
-    },
-    /// Create a new local copy of a peer's document and pull its history.
-    Join {
-        /// New document path (must not exist).
-        input: PathBuf,
-        #[arg(long)]
-        peer: String,
-        #[arg(long)]
-        name: Option<String>,
-        #[arg(long)]
-        token: Option<String>,
-        #[arg(long)]
-        allow_insecure_lan: bool,
-    },
-}
-
-#[derive(Subcommand)]
-enum CollabTokenAction {
-    /// Create a token for the actor named by --actor-kind/--actor-id/--actor-name/--directed-by.
-    Create {
-        input: PathBuf,
-        /// viewer, commenter, editor or owner.
-        #[arg(long)]
-        role: String,
-        /// Label shown in `token list`.
-        #[arg(long)]
-        name: String,
-        /// Lifetime such as 30m, 12h or 7d.
-        #[arg(long)]
-        expires: Option<String>,
-    },
-    /// List tokens (never their secrets).
-    List { input: PathBuf },
-    /// Revoke a token by id; the effect is immediate.
-    Revoke { input: PathBuf, id: String },
-    /// Change a token's role.
-    SetRole {
-        input: PathBuf,
-        id: String,
-        #[arg(long)]
-        role: String,
-    },
-}
-
-#[derive(Subcommand)]
-enum CollabPeerAction {
-    /// Register a peer URL such as http://192.168.1.20:4711.
-    Add {
-        input: PathBuf,
-        url: String,
-        #[arg(long)]
-        name: Option<String>,
-    },
-    List {
-        input: PathBuf,
-    },
-    Remove {
-        input: PathBuf,
-        peer: String,
-    },
 }
 
 #[derive(Args)]
@@ -2338,21 +2200,6 @@ enum Command {
         #[command(subcommand)]
         action: ExtensionAction,
     },
-    /// Build, verify, publish, or install deterministic packages.
-    Package {
-        #[command(subcommand)]
-        action: PackageAction,
-    },
-    /// Search a filesystem or static HTTP registry.
-    Registry {
-        #[command(subcommand)]
-        action: RegistryAction,
-    },
-    /// Verify project package locks.
-    Lock {
-        #[command(subcommand)]
-        action: LockAction,
-    },
     /// Generate and measure a large in-memory document.
     Benchmark {
         /// Layers to generate, from 1 to 1000.
@@ -2453,13 +2300,6 @@ enum Command {
         if_revision: Option<String>,
         #[command(subcommand)]
         action: pentool::scene3d::cli::Scene3dAction,
-    },
-    /// Inspect or clear render cache in a running loopback Pentool server.
-    Scene3dCache {
-        #[arg(long, default_value = "http://127.0.0.1:4711")]
-        server: String,
-        #[command(subcommand)]
-        action: pentool::scene3d::cli::CacheAction,
     },
     /// List procedural product starters or add one as an editable mockup.
     Mockup {
@@ -2731,11 +2571,6 @@ enum Command {
         #[command(subcommand)]
         action: RasterAction,
     },
-    /// Optional BYOK image models: agent-first setup, generation, review, and local cutouts.
-    Ai {
-        #[command(subcommand)]
-        action: ai::AiAction,
-    },
     /// Compose a legacy .pen page or import a static design format into the destination.
     Import {
         destination: PathBuf,
@@ -2911,24 +2746,6 @@ Examples:
         /// How often to look at the file (5 to 1000 ms).
         #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u64).range(5..=1000))]
         poll_ms: u64,
-    },
-    /// Launch the browser editor and JSON API.
-    Serve {
-        /// Open a shared document for browser viewing and editing.
-        input: Option<PathBuf>,
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        #[arg(short, long, default_value_t = 4711)]
-        port: u16,
-        /// Render every photo preview instead of using `.pentool/cache/photo/`.
-        #[arg(long)]
-        no_cache: bool,
-        /// Serve the collaboration API (/api/collab/*) with token roles enforced on every route.
-        #[arg(long)]
-        collab: bool,
-        /// Accept a plain-HTTP bind on a non-loopback --host (requires tokens).
-        #[arg(long)]
-        allow_insecure_lan: bool,
     },
     /// Create an empty .pen document.
     New {
@@ -3139,25 +2956,6 @@ Examples:
         keep: usize,
         #[arg(long)]
         dry_run: bool,
-    },
-    /// Collaboration operation log: init, log, replay, verify, strip.
-    Collab {
-        #[command(subcommand)]
-        action: CollabAction,
-    },
-    /// Contribution statistics per actor, kind or page, derived from the verified operation log.
-    Stats {
-        input: PathBuf,
-        /// Group rows by actor, kind (human|agent) or page.
-        #[arg(long, default_value = "actor")]
-        by: String,
-        #[arg(long, default_value_t = 0)]
-        offset: usize,
-        #[arg(long, default_value_t = 50)]
-        limit: usize,
-        /// Print the full JSON report instead of the compact table.
-        #[arg(long)]
-        json: bool,
     },
     /// Restore the preceding document revision.
     Undo { input: PathBuf },
@@ -3610,73 +3408,6 @@ enum ExtensionAction {
         project: Option<PathBuf>,
     },
 }
-#[derive(Subcommand)]
-enum PackageAction {
-    List,
-    Remove {
-        spec: String,
-        #[arg(long)]
-        force: bool,
-    },
-    Keygen {
-        prefix: PathBuf,
-    },
-    Sign {
-        file: PathBuf,
-        #[arg(long)]
-        key: PathBuf,
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-    Init {
-        dir: PathBuf,
-        #[arg(long)]
-        name: String,
-    },
-    Pack {
-        dir: PathBuf,
-        #[arg(long)]
-        output: PathBuf,
-        /// Keep each asset's embedded collaboration attribution (the `collab` block); stripped by default.
-        #[arg(long)]
-        include_attribution: bool,
-    },
-    Verify {
-        file: PathBuf,
-        #[arg(long)]
-        signature: Option<PathBuf>,
-        #[arg(long)]
-        public_key: Option<PathBuf>,
-    },
-    Inspect {
-        file: PathBuf,
-    },
-    Publish {
-        file: PathBuf,
-        #[arg(long)]
-        registry: PathBuf,
-        #[arg(long)]
-        dry_run: bool,
-    },
-    Install {
-        source: String,
-        #[arg(long)]
-        registry: Option<String>,
-    },
-}
-#[derive(Subcommand)]
-enum RegistryAction {
-    Search { path: String, query: String },
-}
-#[derive(Subcommand)]
-enum LockAction {
-    Verify,
-    Sync {
-        #[arg(long)]
-        offline: bool,
-    },
-}
-
 /// Read a camera or lens profile file, checking its size before reading it.
 fn read_profile_file(path: &std::path::Path) -> anyhow::Result<Vec<u8>> {
     let length = fs::metadata(path)
@@ -3844,18 +3575,6 @@ fn run_photo_merge(
         serde_json::to_string_pretty(&serde_json::json!({"change":change,"result":result}))?
     );
     Ok(())
-}
-
-/// `--token`, or `PENTOOL_COLLAB_TOKEN` so the secret stays out of shell history.
-fn collab_token(flag: Option<String>) -> Result<String> {
-    flag.or_else(|| std::env::var("PENTOOL_COLLAB_TOKEN").ok())
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty())
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "[unauthenticated] pass --token or set PENTOOL_COLLAB_TOKEN to the secret shown by `collab token create`"
-            )
-        })
 }
 
 fn main() {
@@ -4630,9 +4349,6 @@ enum RasterAction {
 }
 
 fn ai_error_json(error: &anyhow::Error) -> serde_json::Value {
-    if let Some(ai) = error.chain().find_map(|e| e.downcast_ref::<ai::AiError>()) {
-        return serde_json::json!({"code":ai.code,"message":ai.message,"fix":ai.fix});
-    }
     serde_json::json!({"code":error_code(error),"message":format!("{error:#}"),"context":format!("{error:#}"),"suggestions":error_suggestions(error),"hint":error_hint(error)})
 }
 
@@ -4706,7 +4422,7 @@ fn error_suggestions(error: &anyhow::Error) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Parse the command line; `PENTOOL_AI=off` also hides the `ai` command from help.
+/// Parse the command line.
 fn parse_cli() -> Result<Cli, clap::Error> {
     parse_cli_from(std::env::args_os())
 }
@@ -4717,11 +4433,7 @@ where
     T: Into<std::ffi::OsString> + Clone,
 {
     use clap::{CommandFactory, FromArgMatches};
-    let mut command = Cli::command();
-    if ai::disabled() {
-        command = command.mut_subcommand("ai", |sub| sub.hide(true));
-    }
-    command = allow_negative_numbers_everywhere(command);
+    let command = allow_negative_numbers_everywhere(Cli::command());
     let matches = command.try_get_matches_from(args)?;
     Cli::from_arg_matches(&matches)
 }
@@ -4742,14 +4454,14 @@ fn allow_negative_numbers_everywhere(command: clap::Command) -> clap::Command {
 
 /// `pentool session --jsonl`: run one command per stdin line and print one
 /// JSON result per line, in this one process.
-async fn session() -> Result<()> {
+fn session() -> Result<()> {
     use std::io::{BufRead, Write};
     for line in std::io::stdin().lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        let reply = session_call(&line).await;
+        let reply = session_call(&line);
         let mut stdout = std::io::stdout().lock();
         writeln!(stdout, "{reply}")?;
         stdout.flush()?;
@@ -4759,7 +4471,7 @@ async fn session() -> Result<()> {
 
 /// One session line: a JSON array of arguments, or an object with `args` and
 /// an optional `id` that the reply repeats.
-async fn session_call(line: &str) -> serde_json::Value {
+fn session_call(line: &str) -> serde_json::Value {
     let request: Result<(serde_json::Value, Vec<String>)> = (|| {
         let value: serde_json::Value =
             serde_json::from_str(line).context("[invalid-input] each session line must be JSON")?;
@@ -4786,13 +4498,12 @@ async fn session_call(line: &str) -> serde_json::Value {
             error.to_string().trim_end()
         )),
         Ok(Cli {
-            command:
-                None | Some(Command::Serve { .. } | Command::Session { .. } | Command::Watch { .. }),
+            command: None | Some(Command::Session { .. } | Command::Watch { .. }),
             ..
         }) => Err(anyhow::anyhow!(
-            "[invalid-input] serve and session cannot run inside a session"
+            "[invalid-input] session and watch cannot run inside a session"
         )),
-        Ok(cli) => Box::pin(execute(cli)).await,
+        Ok(cli) => execute(cli),
     };
     pentool::preview::finish();
     pentool::render_cache::finish();
@@ -4814,8 +4525,7 @@ async fn session_call(line: &str) -> serde_json::Value {
     reply.into()
 }
 
-#[tokio::main]
-async fn run() -> Result<()> {
+fn run() -> Result<()> {
     let cli = match parse_cli() {
         Ok(cli) => cli,
         Err(error)
@@ -4831,10 +4541,6 @@ async fn run() -> Result<()> {
     };
     if matches!(cli.command, Some(Command::Session { .. })) {
         let flagged = cli.page.is_some()
-            || cli.actor_kind.is_some()
-            || cli.actor_id.is_some()
-            || cli.actor_name.is_some()
-            || cli.directed_by.is_some()
             || cli.preview
             || cli.preview_out.is_some()
             || cli.preview_size.is_some()
@@ -4846,37 +4552,28 @@ async fn run() -> Result<()> {
         if flagged {
             bail!("[invalid-input] session takes no command flags; put them on each line, e.g. [\"tree\", \"doc.pen\", \"--page\", \"p1\"]");
         }
-        return session().await;
+        return session();
     }
-    execute(cli).await
+    execute(cli)
 }
 
 /// Run one parsed command.
-async fn execute(cli: Cli) -> Result<()> {
+fn execute(cli: Cli) -> Result<()> {
     let json_output = cli.json;
-    pentool::collab::set_actor_flags(pentool::collab::ActorSpec {
-        kind: cli.actor_kind.clone(),
-        id: cli.actor_id.clone(),
-        name: cli.actor_name.clone(),
-        directed_by: cli.directed_by.clone(),
-    });
-    // Server saves never render CLI previews.
-    if !matches!(cli.command, None | Some(Command::Serve { .. })) {
-        pentool::preview::configure(pentool::preview::Settings {
-            enabled: cli.preview
-                || cli.preview_out.is_some()
-                || cli.annotate
-                || cli.compare.is_some()
-                || std::env::var("PENTOOL_PREVIEW").is_ok_and(|value| value == "1"),
-            out: cli.preview_out.clone(),
-            max_edge: cli.preview_size,
-            page: cli.page.clone(),
-            focus: cli.focus.clone(),
-            no_focus: cli.no_focus,
-            annotate: cli.annotate,
-            compare: cli.compare.clone(),
-        })?;
-    }
+    pentool::preview::configure(pentool::preview::Settings {
+        enabled: cli.preview
+            || cli.preview_out.is_some()
+            || cli.annotate
+            || cli.compare.is_some()
+            || std::env::var("PENTOOL_PREVIEW").is_ok_and(|value| value == "1"),
+        out: cli.preview_out.clone(),
+        max_edge: cli.preview_size,
+        page: cli.page.clone(),
+        focus: cli.focus.clone(),
+        no_focus: cli.no_focus,
+        annotate: cli.annotate,
+        compare: cli.compare.clone(),
+    })?;
     // Previews and exports keep finished layer surfaces on disk, so the next
     // call re-renders only what changed. The bytes are the same either way.
     let renders = pentool::preview::enabled()
@@ -4890,14 +4587,10 @@ async fn execute(cli: Cli) -> Result<()> {
         pentool::render_cache::enable(cache);
     }
     let selected_page = cli.page.as_deref();
-    match cli.command.unwrap_or(Command::Serve {
-        input: None,
-        host: "127.0.0.1".into(),
-        port: 4711,
-        no_cache: false,
-        collab: false,
-        allow_insecure_lan: false,
-    }) {
+    let command = cli.command.context(
+        "[invalid-input] no command given; see `pentool --help` (headless CLI, no `serve`)",
+    )?;
+    match command {
         Command::Inspect {
             action:
                 InspectAction::Ink {
@@ -7785,81 +7478,6 @@ async fn execute(cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())
         }
-        Command::Package { action } => {
-            let cwd = std::env::current_dir()?;
-            let value = match action {
-                PackageAction::List => package::list_installed(&cwd)?,
-                PackageAction::Remove { spec, force } => {
-                    let report = package::remove_installed(&cwd, &spec, force)?;
-                    let library_name = format!("pkg-{}", spec.replace(['/', '@'], "-"));
-                    let config = library::project_config(&cwd);
-                    let _ = library::remove(&config, &library_name);
-                    let _ = library::refresh(&cwd, &config, &library::project_index(&cwd), None);
-                    report
-                }
-                PackageAction::Keygen { prefix } => package::keygen(&prefix)?,
-                PackageAction::Sign { file, key, output } => {
-                    package::sign(&file, &key, output.as_deref())?
-                }
-                PackageAction::Init { dir, name } => package::init(&dir, &name)?,
-                PackageAction::Pack {
-                    dir,
-                    output,
-                    include_attribution,
-                } => package::pack_with(&dir, &output, include_attribution)?,
-                PackageAction::Verify {
-                    file,
-                    signature,
-                    public_key,
-                } => {
-                    let base = package::verify(&file)?;
-                    if let Some(sig) = signature {
-                        serde_json::json!({"package":base,"signature":package::verify_signature(&file,&sig,public_key.as_deref())?})
-                    } else {
-                        base
-                    }
-                }
-                PackageAction::Inspect { file } => package::inspect(&file)?,
-                PackageAction::Publish {
-                    file,
-                    registry,
-                    dry_run,
-                } => package::publish(&file, &registry, dry_run)?,
-                PackageAction::Install { source, registry } => {
-                    let mut report = if let Some(reg) = registry {
-                        package::install_from_registry(&reg, &source, &cwd)?
-                    } else {
-                        package::install(Path::new(&source), &cwd, &source)?
-                    };
-                    activate_installed_package(&cwd, &mut report)?;
-                    report
-                }
-            };
-            println!("{}", json_pretty(value)?);
-            Ok(())
-        }
-        Command::Registry { action } => match action {
-            RegistryAction::Search { path, query } => {
-                println!("{}", json_pretty(package::registry_search(&path, &query)?)?);
-                Ok(())
-            }
-        },
-        Command::Lock { action } => match action {
-            LockAction::Verify => {
-                let cwd = std::env::current_dir()?;
-                let report = package::lock_verify(&cwd)?;
-                println!("{}", json_pretty(report.clone())?);
-                if report["ok"] != true {
-                    anyhow::bail!("lock verification failed")
-                }
-                Ok(())
-            }
-            LockAction::Sync { offline } => {
-                let cwd = std::env::current_dir()?;
-                println!("{}", json_pretty(package::lock_sync(&cwd, offline)?)?);
-                Ok(())
-            }
-        },
         Command::Benchmark {
             layers,
             objects,
@@ -8205,23 +7823,6 @@ async fn execute(cli: Cli) -> Result<()> {
                 },
             )
         }
-        Command::Serve {
-            host,
-            port,
-            input,
-            no_cache,
-            collab,
-            allow_insecure_lan,
-        } => {
-            let options = collab.then(|| server::CollabOptions {
-                limits: pentool::collab::sync::Limits::default(),
-                allow_insecure_lan,
-            });
-            if options.is_some() && input.is_none() {
-                bail!("[invalid-input] --collab needs a document: pentool serve DOC --collab");
-            }
-            server::serve_with(&host, port, input, no_cache, options).await
-        }
         Command::Page {
             input,
             action,
@@ -8280,9 +7881,6 @@ async fn execute(cli: Cli) -> Result<()> {
                 }
             }
             pentool::scene3d::cli::run(&input, dry_run, if_revision.as_deref(), action)
-        }
-        Command::Scene3dCache { server, action } => {
-            pentool::scene3d::cli::run_cache_command(&server, action)
         }
         Command::Mockup {
             dry_run,
@@ -9357,13 +8955,6 @@ async fn execute(cli: Cli) -> Result<()> {
             println!(
                 "{}",
                 serde_json::json!({"result": result, "dry_run": dry_run, "change": summary})
-            );
-            Ok(())
-        }
-        Command::Ai { action } => {
-            println!(
-                "{}",
-                serde_json::to_string(&ai::run(action, selected_page)?)?
             );
             Ok(())
         }
@@ -11450,145 +11041,6 @@ async fn execute(cli: Cli) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&result)?);
             Ok(())
         }
-        Command::Collab { action } => {
-            let result = match action {
-                CollabAction::Init { input } => pentool::collab::init(&input)?,
-                CollabAction::Log {
-                    input,
-                    offset,
-                    limit,
-                    actor,
-                } => pentool::collab::log_page(&input, offset, limit, actor.as_deref())?,
-                CollabAction::Replay { input, out } => {
-                    pentool::collab::replay_report(&input, out.as_deref())?
-                }
-                CollabAction::Verify { input } => pentool::collab::verify_report(&input)?,
-                CollabAction::Token { action } => match action {
-                    CollabTokenAction::Create {
-                        input,
-                        role,
-                        name,
-                        expires,
-                    } => {
-                        let (actor, _) = pentool::collab::current_actor()?;
-                        pentool::collab::sync::token_create(
-                            &input,
-                            &role,
-                            &name,
-                            expires.as_deref(),
-                            actor,
-                        )?
-                    }
-                    CollabTokenAction::List { input } => pentool::collab::sync::token_list(&input)?,
-                    CollabTokenAction::Revoke { input, id } => {
-                        pentool::collab::sync::token_revoke(&input, &id)?
-                    }
-                    CollabTokenAction::SetRole { input, id, role } => {
-                        pentool::collab::sync::token_set_role(&input, &id, &role)?
-                    }
-                },
-                CollabAction::Peer { action } => match action {
-                    CollabPeerAction::Add { input, url, name } => pentool::collab::sync::peer_add(
-                        &input,
-                        &url,
-                        name.as_deref(),
-                        pentool::collab::sync::Limits::default().max_peers,
-                    )?,
-                    CollabPeerAction::List { input } => pentool::collab::sync::peer_list(&input)?,
-                    CollabPeerAction::Remove { input, peer } => {
-                        pentool::collab::sync::peer_remove(&input, &peer)?
-                    }
-                },
-                CollabAction::Sync {
-                    input,
-                    peer,
-                    token,
-                    allow_insecure_lan,
-                } => {
-                    tokio::task::spawn_blocking(move || {
-                        pentool::collab::sync::sync_with_peer(
-                            &input,
-                            &peer,
-                            &collab_token(token)?,
-                            allow_insecure_lan,
-                        )
-                    })
-                    .await??
-                }
-                CollabAction::Presence {
-                    input,
-                    peer,
-                    token,
-                    allow_insecure_lan,
-                    json,
-                } => {
-                    let snapshot = tokio::task::spawn_blocking(move || {
-                        pentool::collab::sync::peer_presence(
-                            &input,
-                            &peer,
-                            &collab_token(token)?,
-                            allow_insecure_lan,
-                        )
-                    })
-                    .await??;
-                    if !json {
-                        let text = |v: &serde_json::Value| v.as_str().unwrap_or("-").to_string();
-                        println!("{} connected", snapshot["matches"]);
-                        for entry in snapshot["entries"].as_array().into_iter().flatten() {
-                            println!(
-                                "{}\t{}\t{}\tpage={}\tselected={}",
-                                text(&entry["actor"]["id"]),
-                                text(&entry["actor"]["kind"]),
-                                text(&entry["actor"]["display_name"]),
-                                text(&entry["page"]),
-                                entry["selection"].as_array().map_or(0, |s| s.len()),
-                            );
-                        }
-                        return Ok(());
-                    }
-                    snapshot
-                }
-                CollabAction::Join {
-                    input,
-                    peer,
-                    name,
-                    token,
-                    allow_insecure_lan,
-                } => {
-                    tokio::task::spawn_blocking(move || {
-                        pentool::collab::sync::join(
-                            &input,
-                            &peer,
-                            name.as_deref(),
-                            &collab_token(token)?,
-                            allow_insecure_lan,
-                        )
-                    })
-                    .await??
-                }
-
-                CollabAction::Strip { input } => pentool::collab::strip_document(&input)?,
-            };
-            println!("{}", serde_json::to_string_pretty(&result)?);
-            Ok(())
-        }
-        Command::Stats {
-            input,
-            by,
-            offset,
-            limit,
-            json,
-        } => {
-            let by = pentool::collab::stats::By::parse(&by)?;
-            let report = pentool::collab::stats_report(&input, by, offset, limit)?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
-            } else {
-                let text = pentool::collab::stats::render_text(&report);
-                println!("{}", text.strip_suffix('\n').unwrap_or(&text));
-            }
-            Ok(())
-        }
         Command::Undo { input } => {
             println!("{}", serde_json::to_string_pretty(&history::undo(&input)?)?);
             Ok(())
@@ -12339,35 +11791,6 @@ fn next_instance_id(raw: &serde_json::Value) -> String {
         .map(|n| format!("instance-{n}"))
         .find(|id| !used.contains(id.as_str()))
         .unwrap()
-}
-fn activate_installed_package(root: &Path, report: &mut serde_json::Value) -> Result<()> {
-    let Some(folder) = report
-        .get("installed")
-        .and_then(serde_json::Value::as_str)
-        .map(PathBuf::from)
-    else {
-        return Ok(());
-    };
-    let name = report
-        .get("package")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("package");
-    let version = report
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("0");
-    let library_name = format!("pkg-{}-{version}", name.replace('/', "-"));
-    let config = library::project_config(root);
-    let index = library::project_index(root);
-    match library::add(root, &config, &library_name, &folder) {
-        Ok(_) => {}
-        Err(e) if e.to_string().contains("already registered") => {}
-        Err(e) => return Err(e),
-    };
-    let refreshed = library::refresh(root, &config, &index, None)?;
-    report["library"] = serde_json::Value::String(library_name);
-    report["index_refresh"] = refreshed;
-    Ok(())
 }
 
 #[cfg(test)]

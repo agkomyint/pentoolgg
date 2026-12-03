@@ -812,23 +812,7 @@ pub fn install_from_registry(registry: &str, spec: &str, project: &Path) -> Resu
     if release.yanked {
         bail!("package version is yanked")
     };
-    let package_path = if is_http(registry) {
-        let url = format!("{}/{}", registry.trim_end_matches('/'), release.path);
-        let bytes = http_get(&url, 512 * 1024 * 1024)?;
-        if asset::hash_bytes(&bytes) != release.hash {
-            bail!("registry artifact hash mismatch")
-        }
-        let cache = project
-            .join(".pentool")
-            .join("cache")
-            .join("sha256")
-            .join(release.hash.trim_start_matches("sha256:"));
-        fs::create_dir_all(cache.parent().unwrap())?;
-        if !cache.exists() {
-            asset::atomic_new(&cache, &bytes)?;
-        }
-        cache
-    } else {
+    let package_path = {
         let source = PathBuf::from(registry).join(native(&release.path));
         let bytes = fs::read(&source)?;
         if asset::hash_bytes(&bytes) != release.hash {
@@ -852,40 +836,13 @@ fn is_http(value: &str) -> bool {
     value.starts_with("https://") || value.starts_with("http://")
 }
 fn load_registry(registry: &str) -> Result<RegistryIndex> {
-    let bytes = if is_http(registry) {
-        http_get(
-            &format!("{}/index.json", registry.trim_end_matches('/')),
-            16 * 1024 * 1024,
-        )?
-    } else {
-        fs::read(registry_index(Path::new(registry)))?
-    };
+    if is_http(registry) {
+        anyhow::bail!(
+            "[unsupported-capability] HTTP registries are disabled in headless builds; pass a filesystem registry path"
+        )
+    }
+    let bytes = fs::read(registry_index(Path::new(registry)))?;
     Ok(serde_json::from_slice(&bytes)?)
-}
-fn http_get(url: &str, limit: usize) -> Result<Vec<u8>> {
-    // reqwest's blocking client owns a small Tokio runtime. Constructing or
-    // dropping it inside our #[tokio::main] thread panics, so keep the entire
-    // blocking request on a plain worker thread.
-    let url = url.to_owned();
-    std::thread::spawn(move || -> Result<Vec<u8>> {
-        let response = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .redirect(reqwest::redirect::Policy::limited(5))
-            .build()?
-            .get(url)
-            .send()?
-            .error_for_status()?;
-        if response.content_length().is_some_and(|n| n > limit as u64) {
-            bail!("download exceeds size limit")
-        }
-        let bytes = response.bytes()?;
-        if bytes.len() > limit {
-            bail!("download exceeds size limit")
-        }
-        Ok(bytes.to_vec())
-    })
-    .join()
-    .map_err(|_| anyhow::anyhow!("HTTP download worker panicked"))?
 }
 
 pub fn lock_verify(project: &Path) -> Result<Value> {
