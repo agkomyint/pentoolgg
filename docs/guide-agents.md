@@ -2,6 +2,9 @@
 
 [Documentation](README.md) · [Project home](../README.md)
 
+Holders of just the binary can print the condensed agent skill with
+`pentool skill` (same text as [`skills/pentool-cli/SKILL.md`](../skills/pentool-cli/SKILL.md)).
+
 Command examples assume the named documents, layers, and input assets exist.
 Use `pentool <command> --help` for the full argument reference. Format upgrades
 are explicit; see each linked feature contract for supported versions and limits.

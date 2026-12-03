@@ -2248,12 +2248,27 @@ impl Renderer<'_> {
                 let (cx, cy, cw, ch) = crate::effects::region(self.raw, node, surface, self.scale)?;
                 if cw > 0 && ch > 0 {
                     let pixels = u64::from(cw) * u64::from(ch);
-                    // Conservative bound includes the image engine's f64 blur planes.
-                    for _ in 0..32 {
+                    // Charge each enabled effect for the temp surfaces it
+                    // really holds (see effects::budget_factor); unknown
+                    // kinds keep the legacy bound. Disabled ops hold nothing.
+                    let mut peak_factor = 0u64;
+                    let mut work_factor = 0u64;
+                    for op in crate::effects::stack(self.raw, node)? {
+                        if op.get("enabled") != Some(&Value::Bool(true)) {
+                            continue;
+                        }
+                        let factor = crate::effects::budget_factor(
+                            op.get("kind")
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or(""),
+                        );
+                        peak_factor = peak_factor.max(factor);
+                        work_factor += factor;
+                    }
+                    for _ in 0..peak_factor {
                         self.reserve_pixels(pixels)?;
                     }
-                    self.pixel_work +=
-                        crate::effects::stack(self.raw, node)?.len() as u64 * pixels * 32;
+                    self.pixel_work += work_factor * pixels;
                     if self.pixel_work > MAX_PIXEL_WORK {
                         bail!("[limit-exceeded] effect pixel-work budget exceeded")
                     }
@@ -2263,9 +2278,34 @@ impl Renderer<'_> {
                     } else {
                         image::imageops::crop_imm(surface, cx, cy, cw, ch).to_image()
                     };
+                    // A cropped gradient-overlay keeps page-absolute evaluation:
+                    // shift the persisted origin by the crop origin (in document
+                    // units) so the existing fill math lands on the same page
+                    // coordinates as a full-surface render.
+                    let scoped;
+                    let node_ref = if !full
+                        && crate::effects::stack(self.raw, node)?.iter().any(|op| {
+                            op.get("enabled") == Some(&Value::Bool(true))
+                                && op["kind"] == "gradient-overlay"
+                        }) {
+                        let origin = |index: usize| {
+                            node.get("effect_origin")
+                                .and_then(|origin| origin[index].as_f64())
+                                .unwrap_or(0.0)
+                        };
+                        let mut clone = node.clone();
+                        clone["effect_origin"] = json!([
+                            origin(0) + f64::from(cx) / f64::from(self.scale),
+                            origin(1) + f64::from(cy) / f64::from(self.scale)
+                        ]);
+                        scoped = clone;
+                        &scoped
+                    } else {
+                        node
+                    };
                     let applied = crate::effects::apply(
                         self.raw,
-                        node,
+                        node_ref,
                         &source,
                         self.document,
                         self.scale,
@@ -2278,7 +2318,7 @@ impl Renderer<'_> {
                         *surface = RgbaImage::new(surface.width(), surface.height());
                         image::imageops::replace(surface, &applied, i64::from(cx), i64::from(cy));
                     }
-                    for _ in 0..32 {
+                    for _ in 0..peak_factor {
                         self.live_bytes -= pixels * 4;
                     }
                 }

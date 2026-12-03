@@ -5,9 +5,9 @@ macro_rules! println {
 }
 
 use pentool::{
-    agent, asset, benchmark, comments, composite, diff, document, editing, extension, fonts,
-    geometry, history, image, import, instance, json, layout, library, page, pdf, raster, render,
-    replace, scene, style, text, transaction,
+    agent, asset, benchmark, comments, composite, diff, document, editing, fonts, geometry,
+    history, image, import, instance, json, layout, library, page, pdf, raster, render, replace,
+    scene, style, text, transaction,
 };
 
 use anyhow::{bail, Context, Result};
@@ -2195,11 +2195,6 @@ enum Command {
         #[command(subcommand)]
         action: InstanceAction,
     },
-    /// Pack, verify, install, list, remove, and run sandboxed wasm extensions.
-    Extension {
-        #[command(subcommand)]
-        action: ExtensionAction,
-    },
     /// Generate and measure a large in-memory document.
     Benchmark {
         /// Layers to generate, from 1 to 1000.
@@ -2720,6 +2715,9 @@ Examples:
         #[arg(long, required = true)]
         jsonl: bool,
     },
+    /// Print the embedded agent skill guide as Markdown, so any holder of
+    /// the binary can bootstrap an AI assistant without the repository.
+    Skill,
     /// Print one JSON line whenever DOC changes: new revision, who changed it and which objects.
     #[command(
         after_long_help = "Prints {\"event\":\"ready\"} first, then one {\"event\":\"change\"} line per change with
@@ -3049,6 +3047,11 @@ Examples:
         /// PSD only: retain each document layer as a raster layer.
         #[arg(long)]
         layers: bool,
+        /// PNG only: on a pixel-budget failure, retry at halved scales
+        /// (deterministic) instead of failing; the receipt reports
+        /// requested_scale and used_scale.
+        #[arg(long)]
+        allow_scale_fallback: bool,
         /// 3D renderer: deterministic `reference` or optional `accelerated`.
         #[arg(long, default_value = "reference")]
         renderer: String,
@@ -3357,55 +3360,6 @@ enum InstanceAction {
         /// Refuse the change unless the document is at this revision.
         #[arg(long)]
         if_revision: Option<String>,
-    },
-}
-#[derive(Subcommand)]
-enum ExtensionAction {
-    /// Build a deterministic .penext from a directory holding extension.json.
-    Pack { dir: PathBuf, output: PathBuf },
-    /// Verify a .penext offline (digests, manifest, module); runs nothing.
-    Verify { package: PathBuf },
-    /// Verify a .penext and install it. Without --approve only the requested
-    /// capabilities are shown and nothing is written.
-    Add {
-        package: PathBuf,
-        /// Grant every capability the manifest declares.
-        #[arg(long)]
-        approve: bool,
-        #[arg(long)]
-        project: Option<PathBuf>,
-    },
-    /// List installed extensions with capabilities and limits.
-    List {
-        #[arg(long)]
-        project: Option<PathBuf>,
-    },
-    /// Remove an installed extension.
-    Remove {
-        name: String,
-        #[arg(long)]
-        project: Option<PathBuf>,
-    },
-    /// Run an installed extension on a document. Edits go through the shared
-    /// planner and transaction: --dry-run previews, --if-revision guards.
-    Run {
-        name: String,
-        file: PathBuf,
-        /// Command id declared in the manifest.
-        #[arg(long)]
-        command: Option<String>,
-        /// JSON arguments delivered to the extension.
-        #[arg(long)]
-        args: Option<String>,
-        /// Read-only JSON event delivered to the extension.
-        #[arg(long)]
-        event: Option<String>,
-        #[arg(long)]
-        dry_run: bool,
-        #[arg(long)]
-        if_revision: Option<String>,
-        #[arg(long)]
-        project: Option<PathBuf>,
     },
 }
 /// Read a camera or lens profile file, checking its size before reading it.
@@ -7425,59 +7379,6 @@ fn execute(cli: Cli) -> Result<()> {
                 Ok(())
             }
         },
-        Command::Extension { action } => {
-            let project_of = |p: Option<PathBuf>| -> Result<PathBuf> {
-                Ok(match p {
-                    Some(p) => p,
-                    None => std::env::current_dir()?,
-                })
-            };
-            let parse_json =
-                |label: &str, raw: Option<String>| -> Result<Option<serde_json::Value>> {
-                    raw.map(|r| {
-                        serde_json::from_str(&r)
-                            .with_context(|| format!("--{label} must be valid JSON"))
-                    })
-                    .transpose()
-                };
-            let value = match action {
-                ExtensionAction::Pack { dir, output } => extension::store::pack(&dir, &output)?,
-                ExtensionAction::Verify { package } => extension::store::verify(&package)?,
-                ExtensionAction::Add {
-                    package,
-                    approve,
-                    project,
-                } => extension::store::add(&package, &project_of(project)?, approve)?,
-                ExtensionAction::List { project } => extension::store::list(&project_of(project)?)?,
-                ExtensionAction::Remove { name, project } => {
-                    extension::store::remove(&project_of(project)?, &name)?
-                }
-                ExtensionAction::Run {
-                    name,
-                    file,
-                    command,
-                    args,
-                    event,
-                    dry_run,
-                    if_revision,
-                    project,
-                } => extension::store::run(
-                    &project_of(project)?,
-                    &name,
-                    &file,
-                    extension::store::RunOptions {
-                        command,
-                        args: parse_json("args", args)?,
-                        event: parse_json("event", event)?,
-                        page: selected_page.map(str::to_string),
-                        dry_run,
-                        if_revision,
-                    },
-                )?,
-            };
-            println!("{}", serde_json::to_string_pretty(&value)?);
-            Ok(())
-        }
         Command::Benchmark {
             layers,
             objects,
@@ -7799,6 +7700,10 @@ fn execute(cli: Cli) -> Result<()> {
         }
         Command::Session { .. } => {
             bail!("[invalid-input] a session cannot start another session")
+        }
+        Command::Skill => {
+            println!("{}", pentool::agent_skill());
+            Ok(())
         }
         Command::Watch {
             input,
@@ -11089,6 +10994,7 @@ fn execute(cli: Cli) -> Result<()> {
             link_images,
             layers,
             renderer,
+            allow_scale_fallback,
         } => {
             if output.as_os_str() == "-" {
                 return export_to_stdout(format.as_deref(), all_pages);
@@ -11116,6 +11022,8 @@ fn execute(cli: Cli) -> Result<()> {
             if !scale.is_finite() || !(0.1..=8.0).contains(&scale) {
                 anyhow::bail!("export scale must be finite and between 0.1 and 8")
             }
+            let requested_scale = scale;
+            let mut used_scale = scale;
             if report
                 .as_ref()
                 .is_some_and(|path| path == &input || path == &output)
@@ -11155,6 +11063,11 @@ fn execute(cli: Cli) -> Result<()> {
                 .extension()
                 .and_then(|value| value.to_str())
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("psd"));
+            if allow_scale_fallback && (wants_psd || wants_pdf) {
+                anyhow::bail!(
+                    "[unsupported-capability] --allow-scale-fallback applies to PNG and SVG raster exports; PDF and layered PSD still fail loudly on budget errors"
+                )
+            }
             if layers && !wants_psd {
                 bail!("[unsupported-capability] --layers applies only to .psd output");
             }
@@ -11390,7 +11303,7 @@ fn execute(cli: Cli) -> Result<()> {
                         let destination =
                             staging.join(format!("{:03}-{safe}.{extension}", index + 1));
                         if has_images {
-                            write_image_export(
+                            used_scale = used_scale.min(write_image_export(
                                 &input,
                                 &raw,
                                 Some(id),
@@ -11398,10 +11311,21 @@ fn execute(cli: Cli) -> Result<()> {
                                 scale,
                                 outline_text,
                                 false,
-                            )?;
+                                allow_scale_fallback,
+                            )?);
                         } else {
                             let doc = read_render_document(&input, Some(id))?;
-                            render::write_export_options(&doc, &destination, scale, outline_text)?;
+                            let (_, page_used) =
+                                render_png_with_fallback(scale, allow_scale_fallback, |s| {
+                                    render::write_export_options(
+                                        &doc,
+                                        &destination,
+                                        s,
+                                        outline_text,
+                                    )?;
+                                    Ok(())
+                                })?;
+                            used_scale = used_scale.min(page_used);
                         }
                     }
                     let previous =
@@ -11431,7 +11355,7 @@ fn execute(cli: Cli) -> Result<()> {
                             .and_then(serde_json::Value::as_object)
                             .is_some_and(|assets| !assets.is_empty())
                 {
-                    write_image_export(
+                    used_scale = write_image_export(
                         &input,
                         &raw,
                         selected_page,
@@ -11439,10 +11363,16 @@ fn execute(cli: Cli) -> Result<()> {
                         scale,
                         outline_text,
                         link_images,
+                        allow_scale_fallback,
                     )?;
                 } else {
                     let doc = read_render_document(&input, selected_page)?;
-                    render::write_export_options(&doc, &output, scale, outline_text)?;
+                    let (_, single_used) =
+                        render_png_with_fallback(scale, allow_scale_fallback, |s| {
+                            render::write_export_options(&doc, &output, s, outline_text)?;
+                            Ok(())
+                        })?;
+                    used_scale = single_used;
                 }
             }
             let source_bytes = pentool::resource::read_bounded(&input, 512 * 1024 * 1024)?;
@@ -11525,12 +11455,17 @@ fn execute(cli: Cli) -> Result<()> {
                 result["max_size"] = serde_json::json!(max_size);
                 result["scale"] = serde_json::json!(scale);
             }
+            if allow_scale_fallback {
+                result["requested_scale"] = serde_json::json!(requested_scale);
+                result["used_scale"] = serde_json::json!(used_scale);
+            }
             println!("{result}");
             Ok(())
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_image_export(
     input: &Path,
     raw: &serde_json::Value,
@@ -11539,7 +11474,8 @@ fn write_image_export(
     scale: f32,
     outline_text: bool,
     link_images: bool,
-) -> Result<()> {
+    allow_fallback: bool,
+) -> Result<f32> {
     let vector_gradient_svg = output
         .extension()
         .and_then(|extension| extension.to_str())
@@ -11551,17 +11487,27 @@ fn write_image_export(
                 "[unsupported-capability] v6 composite exports require embedded pixels; omit --outline-text and --link-images"
             )
         }
-        let bytes = match output
+        let extension = output
             .extension()
             .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-        {
-            Some("png") => composite::png(raw, input, page, scale)?,
-            Some("svg") => composite::svg(raw, input, page, scale)?.into_bytes(),
+            .map(str::to_ascii_lowercase);
+        let (bytes, used) = match extension.as_deref() {
+            Some("png") => {
+                let (bytes, used) = render_png_with_fallback(scale, allow_fallback, |s| {
+                    composite::png(raw, input, page, s)
+                })?;
+                (bytes, used)
+            }
+            Some("svg") => {
+                let (svg, used) = render_png_with_fallback(scale, allow_fallback, |s| {
+                    composite::svg(raw, input, page, s).map(|svg| svg.into_bytes())
+                })?;
+                (svg, used)
+            }
             _ => anyhow::bail!("output must end in .png, .svg or .pdf"),
         };
-        return editing::atomic_write(output, &bytes);
+        editing::atomic_write(output, &bytes)?;
+        return Ok(used);
     }
     if outline_text {
         anyhow::bail!("[unsupported-capability] outlined text with image scenes is not implemented")
@@ -11586,11 +11532,54 @@ fn write_image_export(
         .map(str::to_ascii_lowercase)
         .as_deref()
     {
-        Some("svg") => scene.svg.into_bytes(),
-        Some("png") => render::scene_to_png(&scene, scale)?,
+        Some("svg") => (scene.svg.into_bytes(), scale),
+        Some("png") => {
+            render_png_with_fallback(scale, allow_fallback, |s| render::scene_to_png(&scene, s))?
+        }
         _ => anyhow::bail!("output must end in .png, .svg or .pdf"),
     };
-    editing::atomic_write(output, &bytes)
+    let (bytes, used) = bytes;
+    editing::atomic_write(output, &bytes)?;
+    Ok(used)
+}
+
+/// Halved-scale retries for a raster export that exceeds the compositing
+/// pixel-work budget. Mirrors the preview budget retries (`preview.rs`):
+/// deterministic, bounded, and only on `[limit-exceeded]`. Same document
+/// and requested scale always take the same path, so output stays
+/// reproducible.
+const EXPORT_FALLBACK_RETRIES: u32 = 3;
+
+fn is_budget_exceeded(error: &anyhow::Error) -> bool {
+    format!("{error:#}").contains("[limit-exceeded]")
+}
+
+/// Run one raster render, halving the scale on budget failures when allowed.
+/// Returns the value and the scale actually used.
+fn render_png_with_fallback<T>(
+    mut scale: f32,
+    allow_fallback: bool,
+    render: impl Fn(f32) -> Result<T>,
+) -> Result<(T, f32)> {
+    let mut attempts = 0u32;
+    loop {
+        match render(scale) {
+            Ok(value) => return Ok((value, scale)),
+            Err(error)
+                if allow_fallback
+                    && is_budget_exceeded(&error)
+                    && attempts < EXPORT_FALLBACK_RETRIES =>
+            {
+                let halved = (scale / 2.0).max(0.1);
+                if halved >= scale {
+                    return Err(error);
+                }
+                scale = halved;
+                attempts += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn has_shape_gradient(raw: &serde_json::Value) -> bool {

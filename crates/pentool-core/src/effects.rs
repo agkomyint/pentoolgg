@@ -46,6 +46,21 @@ pub fn stack<'a>(raw: &'a Value, node: &'a Value) -> Result<&'a [Value]> {
         .as_array()
         .context("effects must be an array or a style reference")?)
 }
+
+/// Conservative temp-surface multiple charged per effect kind in the
+/// compositing budget (see composite.rs). Counted from the real
+/// allocations in `apply`: blur-family ops hold f64 planes (8 bytes/px
+/// per plane) plus RGBA working copies; strokes hold distance fields;
+/// gradient overlays hold the fill renderer's span buffer; color overlays
+/// touch one working surface. Unknown kinds keep the legacy bound.
+pub(crate) fn budget_factor(kind: &str) -> u64 {
+    match kind {
+        "blur" | "drop-shadow" | "outer-glow" | "inner-shadow" | "inner-glow" => 32,
+        "stroke" | "gradient-overlay" => 16,
+        "color-overlay" => 4,
+        _ => 32,
+    }
+}
 pub fn validate(raw: &Value, node: &Value) -> Result<()> {
     num(node, "content_opacity", 1.0, 0.0, 1.0)?;
     if let Some(origin) = node.get("effect_origin") {
@@ -481,9 +496,6 @@ pub(crate) fn region(
 ) -> Result<(u32, u32, u32, u32)> {
     let (w, h) = surface.dimensions();
     let ops = stack(raw, node)?;
-    if ops.iter().any(|op| op["kind"] == "gradient-overlay") {
-        return Ok((0, 0, w, h));
-    }
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
     for (x, y, p) in surface.enumerate_pixels() {
         if p[3] > 0 {

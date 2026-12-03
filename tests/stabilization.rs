@@ -2,6 +2,29 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[test]
+fn skill_prints_the_embedded_agent_guide() {
+    // `pentool skill` lets any holder of the binary bootstrap an AI
+    // assistant. The guide must stay in sync with the CLI it documents.
+    let out = Command::new(env!("CARGO_BIN_EXE_pentool"))
+        .arg("skill")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "skill must succeed");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    for marker in [
+        "pentool-cli",
+        "Golden loop",
+        "migrate art.pen --target 6",
+        "fill add art.pen",
+        "session --jsonl",
+        "--allow-scale-fallback",
+        "[limit-exceeded]",
+    ] {
+        assert!(text.contains(marker), "skill guide lacks {marker:?}");
+    }
+}
+
 struct Dir(PathBuf);
 
 impl Dir {
@@ -605,8 +628,7 @@ fn bare_missing_file_errors_carry_a_code_and_a_hint() {
         err.contains("[missing-resource]") && err.contains("check that the path"),
         "{err}"
     );
-    std::fs::create_dir(dir.0.join("empty")).unwrap();
-    let err = dir.fail(&["extension", "pack", "empty", "out.penext"]);
+    let err = dir.fail(&["export", "missing.pen", "out.png"]);
     assert!(err.contains("[missing-resource]"), "{err}");
 }
 

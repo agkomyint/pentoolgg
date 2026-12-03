@@ -6,5 +6,8 @@
 
 pub use pentool_core::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod extension;
+/// The agent skill guide, embedded from `skills/pentool-cli/SKILL.md` so any
+/// holder of the binary can bootstrap an AI assistant with `pentool skill`.
+pub fn agent_skill() -> &'static str {
+    include_str!("../skills/pentool-cli/SKILL.md")
+}
