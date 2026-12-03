@@ -12,7 +12,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/agkomyint/pentoolgg"
 
 [workspace]
-members = ["wasm", "crates/pentool-core"]
+members = ["crates/pentool-core"]
 # Plain `cargo test` / `cargo clippy` at the root covers the binary and the core.
 default-members = [".", "crates/pentool-core"]
 exclude = ["fuzz"]
